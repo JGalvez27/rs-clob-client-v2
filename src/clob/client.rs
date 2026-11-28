@@ -367,6 +367,16 @@ impl PreparedRequest {
     }
 }
 
+/// The headers the client's HTTP client sends on every request that does not set them.
+fn default_request_headers() -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    headers.insert("User-Agent", HeaderValue::from_static("rs_clob_client"));
+    headers.insert("Accept", HeaderValue::from_static("*/*"));
+    headers.insert("Connection", HeaderValue::from_static("keep-alive"));
+    headers.insert("Content-Type", HeaderValue::from_static("application/json"));
+    headers
+}
+
 /// The venue's first answer to a [`PreparedRequest`], exactly as received: its status and body.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -378,6 +388,13 @@ pub struct RawExchange {
 }
 
 impl RawExchange {
+    /// The answer `status` with `body`, as a caller's own transport received it (a request
+    /// from [`Client::authorized_request`]).
+    #[must_use]
+    pub fn new(status: u16, body: Vec<u8>) -> Self {
+        Self { status, body }
+    }
+
     /// Whether the status is a success.
     #[must_use]
     pub fn is_success(&self) -> bool {
@@ -1726,14 +1743,7 @@ impl Client<Unauthenticated> {
     /// # }
     /// ```
     pub fn new(host: &str, config: Config) -> Result<Client<Unauthenticated>> {
-        let mut headers = HeaderMap::new();
-
-        headers.insert("User-Agent", HeaderValue::from_static("rs_clob_client"));
-        headers.insert("Accept", HeaderValue::from_static("*/*"));
-        headers.insert("Connection", HeaderValue::from_static("keep-alive"));
-        headers.insert("Content-Type", HeaderValue::from_static("application/json"));
-
-        let mut builder = ReqwestClient::builder().default_headers(headers);
+        let mut builder = ReqwestClient::builder().default_headers(default_request_headers());
         if let Some(timeout) = config.timeout {
             builder = builder.timeout(timeout);
         }
@@ -2282,6 +2292,27 @@ impl<K: Kind> Client<Authenticated<K>> {
             .json(&json!({ "heartbeat_id": heartbeat_id }))
             .build()?;
         Ok(PreparedRequest::of(&request))
+    }
+
+    /// `prepared` with fresh L2 headers and the client's default headers, exactly as
+    /// [`Self::send_prepared`] hands it to its HTTP client, for a caller that transmits it
+    /// through its own transport. Its headers carry the credentials: never log or record them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request cannot be built or its headers cannot be made.
+    pub async fn authorized_request(&self, prepared: &PreparedRequest) -> Result<Request> {
+        let mut request = prepared.to_request(self.client())?;
+        let headers = self.create_headers(&request).await?;
+        request.headers_mut().extend(headers);
+        // The HTTP client adds its default headers to a request at execution, each one the
+        // request does not set itself.
+        for (name, value) in &default_request_headers() {
+            if !request.headers().contains_key(name) {
+                request.headers_mut().insert(name.clone(), value.clone());
+            }
+        }
+        Ok(request)
     }
 
     /// Sends `prepared` with fresh L2 headers and returns the venue's first answer as received,
