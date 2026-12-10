@@ -404,7 +404,12 @@ pub struct TradeResponse {
     pub asset_id: U256,
     pub side: Side,
     pub size: Decimal,
-    pub fee_rate_bps: Decimal,
+    /// Deprecated legacy field, never the fee charged. The CLOB OpenAPI lists it as optional
+    /// ("Always `0`"), and the changelog says CLOB trades carry it as "always `0` or empty":
+    /// absent, `null` and `""` read as `None`, numbers as `Some`.
+    #[serde(default)]
+    #[serde_as(as = "PickFirst<(Option<_>, NoneAsEmptyString)>")]
+    pub fee_rate_bps: Option<Decimal>,
     pub price: Decimal,
     pub status: TradeStatusType,
     #[serde_as(as = "TimestampSeconds<String>")]
@@ -954,5 +959,35 @@ mod tests {
             serde_json::from_value(body).expect("0.0025-tick book should deserialize");
         assert!(matches!(resp.tick_size, TickSize::QuarterCent));
         assert_eq!(Decimal::from(resp.tick_size), dec!(0.0025));
+    }
+
+    // Regression (NEX, Polymarket changelog 2026-12-09): a CLOB trade's deprecated
+    // `fee_rate_bps` is "always `0` or empty", and the OpenAPI `Trade` lists it as optional. A
+    // `/data/trades` row omitting it must decode, as one stating "" does (`trades_should_succeed`).
+    #[test]
+    fn trade_without_fee_rate_bps_deserializes() {
+        let body = json!({
+            "id": "1",
+            "taker_order_id": "taker_123",
+            "market": "0x000000000000000000000000000000000000000000000000000000006d61726b",
+            "asset_id": "1",
+            "side": "BUY",
+            "size": "12.5",
+            "price": "0.42",
+            "status": "CONFIRMED",
+            "match_time": "1705322096",
+            "last_update": "1705322130",
+            "outcome": "YES",
+            "bucket_index": 0,
+            "owner": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+            "maker_address": "0x2222222222222222222222222222222222222222",
+            "maker_orders": [],
+            "transaction_hash": "",
+            "trader_side": "TAKER",
+        });
+
+        let trade: TradeResponse =
+            serde_json::from_value(body).expect("a trade without fee_rate_bps should deserialize");
+        assert_eq!(trade.fee_rate_bps, None);
     }
 }
