@@ -404,7 +404,7 @@ pub struct TradeResponse {
     pub asset_id: U256,
     pub side: Side,
     pub size: Decimal,
-    /// Deprecated legacy field, never the fee charged. The CLOB OpenAPI lists it as optional
+    /// Deprecated legacy field, never the fee charged. The CLOB `OpenAPI` lists it as optional
     /// ("Always `0`"), and the changelog says CLOB trades carry it as "always `0` or empty":
     /// absent, `null` and `""` read as `None`, numbers as `Some`.
     #[serde(default)]

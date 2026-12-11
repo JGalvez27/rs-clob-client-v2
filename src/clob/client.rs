@@ -2280,6 +2280,46 @@ impl<K: Kind> Client<Authenticated<K>> {
         Ok(PreparedRequest::of(&request))
     }
 
+    /// Prepares one page of the key's orders exactly as [`Self::orders`] builds it.
+    /// [`Self::send_prepared`] then returns its answer to the caller alone, never through the
+    /// HTTP observer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request cannot be built.
+    pub fn prepare_orders(
+        &self,
+        request: &OrdersRequest,
+        next_cursor: Option<&str>,
+    ) -> Result<PreparedRequest> {
+        let params = request.query_params(next_cursor);
+        let request = self
+            .client()
+            .request(Method::GET, format!("{}data/orders{params}", self.host()))
+            .build()?;
+        Ok(PreparedRequest::of(&request))
+    }
+
+    /// Prepares one page of the key's trades exactly as [`Self::trades`] builds it.
+    /// [`Self::send_prepared`] then returns its answer to the caller alone, never through the
+    /// HTTP observer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the request cannot be built.
+    pub fn prepare_trades(
+        &self,
+        request: &TradesRequest,
+        next_cursor: Option<&str>,
+    ) -> Result<PreparedRequest> {
+        let params = request.query_params(next_cursor);
+        let request = self
+            .client()
+            .request(Method::GET, format!("{}data/trades{params}", self.host()))
+            .build()?;
+        Ok(PreparedRequest::of(&request))
+    }
+
     /// Prepares a heartbeat exactly as [`Self::post_heartbeat`] builds it.
     ///
     /// # Errors
